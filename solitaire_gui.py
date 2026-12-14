@@ -395,7 +395,7 @@ class KlondikeGUI(tk.Tk):
                 
                 # Check Win
                 if self.game.check_win():
-                    messagebox.showinfo("Congratulations", "You Won!")
+                    self.win_animation()
             
             if not success:
                 self.selected_info = None
@@ -419,7 +419,8 @@ class KlondikeGUI(tk.Tk):
                 self.move_count += 1
                 self.update_moves_label()
                 self.render()
-                
+                if self.game.check_win():
+                    self.win_animation()
         elif area_type == 'tableau':
             pile = self.game.tableau[idx]
             if pile and pile[-1].face_up: # Must be top card
@@ -430,6 +431,38 @@ class KlondikeGUI(tk.Tk):
                     self.move_count += 1
                     self.update_moves_label()
                     self.render()
+                    if self.game.check_win():
+                        self.win_animation()
+
+    def win_animation(self):
+        # Classic bouncing cards: launch foundation cards one by one
+        import random
+        self._win_cards = []
+        for i in range(4):
+            fx, fy = self.get_card_pos(f'foundation_{i}')
+            for card in reversed(self.game.foundations[i]):
+                self._win_cards.append([card, fx, fy, random.choice([-6,-4,4,6]), -random.randint(8,14)])
+        self._win_step()
+
+    def _win_step(self):
+        if not getattr(self, '_win_cards', None):
+            return
+        card, x, y, vx, vy = self._win_cards[0]
+        self.draw_card(self.canvas, card, x, y)
+        vy += 1  # gravity
+        x += vx; y += vy
+        h = self.canvas.winfo_height()
+        if y + self.CARD_H >= h:
+            y = h - self.CARD_H
+            vy = -abs(vy) * 0.75
+            if abs(vy) < 3:
+                self._win_cards.pop(0)
+                self.after(30, self._win_step)
+                return
+        self._win_cards[0] = [card, x, y, vx, vy]
+        if x < -self.CARD_W or x > self.canvas.winfo_width():
+            self._win_cards.pop(0)
+        self.after(16, self._win_step)
 
     def find_valid_foundation(self, card):
         for i in range(4):
