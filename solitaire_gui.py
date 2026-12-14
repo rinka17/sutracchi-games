@@ -224,7 +224,7 @@ class KlondikeGUI(tk.Tk):
             # Back of card
             color = "#00008B" # Dark Blue
             outline = "black"
-            canvas.create_rectangle(x, y, x+self.CARD_W, y+self.CARD_H, fill=color, outline=outline, width=2)
+            rect_id = canvas.create_rectangle(x, y, x+self.CARD_W, y+self.CARD_H, fill=color, outline=outline, width=2)
             # Pattern on back could be added here
         else:
             # Face up
@@ -256,10 +256,10 @@ class KlondikeGUI(tk.Tk):
         # Draw Stock
         sx, sy = self.get_card_pos('stock')
         if self.game.stock:
-            self.draw_card(None, None, sx, sy) # Back
+            self.draw_card(self.canvas, None, sx, sy) # Back
         else:
             # Empty stock placeholder (Recycle icon or empty rect)
-            self.canvas.create_rectangle(sx, sy, sx+self.CARD_W, y=sy+self.CARD_H, outline="white", dash=(4, 2))
+            self.canvas.create_rectangle(sx, sy, sx+self.CARD_W, sy+self.CARD_H, outline="white", dash=(4, 2))
             self.canvas.create_text(sx+self.CARD_W/2, sy+self.CARD_H/2, text="↺", fill="white", font=("Arial", 20))
 
         # Draw Waste
@@ -346,6 +346,11 @@ class KlondikeGUI(tk.Tk):
 
         # If something IS selected, try to move it to the clicked destination
         else:
+            # Clicking the selected card again cancels the selection
+            if (area_type, idx, card_idx) == self.selected_info:
+                self.selected_info = None
+                self.render()
+                return
             src_type, src_idx, src_card_idx = self.selected_info
             
             # Attempt Move
@@ -392,6 +397,8 @@ class KlondikeGUI(tk.Tk):
                 if self.game.check_win():
                     messagebox.showinfo("Congratulations", "You Won!")
             
+            if not success:
+                self.selected_info = None
             self.render()
 
     def on_double_click(self, event):
@@ -535,42 +542,17 @@ class KlondikeGUI(tk.Tk):
                     # Then determine index based on Y.
                     pass
             
-            # Refined Tableau Hit Test:
-            if tx <= x <= tx+self.CARD_W:
-                if not pile:
-                     if ty <= y <= ty+self.CARD_H: return ('tableau', i, -1)
-                else:
-                    # Calculate max possible Y for this pile
-                    # Last card starts at ty + (len-1)*offset. Ends at start + H.
-                    
-                    # Iterate backwards to find the first card that *contains* the point?
-                    # Or iterate forwards?
-                    
-                    # Let's iterate forwards.
-                    curr_y = ty
-                    for idx, card in enumerate(pile):
-                        # Is the click inside this card's vertical span?
-                        if ty <= y <= ty + self.CARD_H: # Rough check first
-                        
-                            # Specific check:
-                            # If it is NOT the last card, the clickable area is only top strip (STACK_OFFSET) 
-                            # UNLESS the next card doesn't cover it? No, they are stacked.
-                            
-                            # If I click at y=10 relative to ty. It hits card 0.
-                            # If I click at y=40 (offset 30). It hits card 1.
-                            
-                            if idx == len(pile) - 1:
-                                # Last card: full height clickable
-                                return ('tableau', i, idx)
-                            else:
-                                # Intermediate card: only top STACK_OFFSET clickable?
-                                # Actually, the next card starts at curr_y + OFFSET.
-                                # So valid range is [curr_y, curr_y + OFFSET).
-                                if y < curr_y + self.STACK_OFFSET_DOWN:
-                                    return ('tableau', i, idx)
-                        
-                        curr_y += self.STACK_OFFSET_DOWN
-                        
+            # Tableau hit test: last card full height, others top strip
+            if tx <= x <= tx+self.CARD_W and pile:
+                curr_y = ty
+                for idx, card in enumerate(pile):
+                    if idx == len(pile) - 1:
+                        if curr_y <= y <= curr_y + self.CARD_H:
+                            return ('tableau', i, idx)
+                    else:
+                        if curr_y <= y < curr_y + self.STACK_OFFSET_DOWN:
+                            return ('tableau', i, idx)
+                    curr_y += self.STACK_OFFSET_DOWN
         return None
 
 def self_test():
